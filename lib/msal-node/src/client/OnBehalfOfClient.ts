@@ -236,9 +236,19 @@ export class OnBehalfOfClient extends BaseClient {
                 ? Constants.CredentialType.ACCESS_TOKEN_WITH_AUTH_SCHEME
                 : Constants.CredentialType.ACCESS_TOKEN;
 
+        const tenant = this.authority.tenant;
+        const isGenericTenant =
+            !tenant ||
+            tenant === "common" ||
+            tenant === "organizations" ||
+            tenant === "consumers";
+
         const accessTokenFilter: CredentialFilter = {
+            environment:
+                this.authority.canonicalAuthorityUrlComponents.HostNameAndPort,
             credentialType: credentialType,
             clientId,
+            ...(isGenericTenant ? {} : { realm: tenant }),
             target: ScopeSet.createSearchScopes(
                 this.scopeSet.asArray(),
                 request.correlationId

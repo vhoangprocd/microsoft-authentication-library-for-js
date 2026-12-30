@@ -454,5 +454,60 @@ describe("OnBehalfOf unit tests", () => {
                 checkMockedNetworkRequest(returnVal, checks);
             }
         );
+
+        it("includes environment and tenant realm in OBO access token cache filter for tenant-specific authority", async () => {
+            const tenantSpy = jest
+                .spyOn(config.authOptions.authority, "tenant", "get")
+                .mockReturnValue("test-tenant-id");
+            const getAccessTokensByFilterSpy = jest
+                .spyOn(CacheManager.prototype, "getAccessTokensByFilter")
+                .mockReturnValueOnce([]);
+
+            const client = new OnBehalfOfClient(config);
+            const oboRequest: CommonOnBehalfOfRequest = {
+                scopes: TEST_CONFIG.DEFAULT_GRAPH_SCOPE,
+                authority: "https://login.microsoftonline.com/test-tenant-id/",
+                correlationId: TEST_CONFIG.CORRELATION_ID,
+                oboAssertion: "user_assertion_hash",
+                skipCache: false,
+            };
+
+            await client.acquireToken(oboRequest);
+            tenantSpy.mockRestore();
+
+            expect(getAccessTokensByFilterSpy).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    environment:
+                        config.authOptions.authority
+                            .canonicalAuthorityUrlComponents.HostNameAndPort,
+                    realm: "test-tenant-id",
+                }),
+                oboRequest.correlationId
+            );
+        });
+
+        it("includes environment and omits realm in OBO access token cache filter for generic tenant authority", async () => {
+            const getAccessTokensByFilterSpy = jest
+                .spyOn(CacheManager.prototype, "getAccessTokensByFilter")
+                .mockReturnValueOnce([]);
+
+            const client = new OnBehalfOfClient(config);
+            const oboRequest: CommonOnBehalfOfRequest = {
+                scopes: TEST_CONFIG.DEFAULT_GRAPH_SCOPE,
+                authority: TEST_CONFIG.validAuthority,
+                correlationId: TEST_CONFIG.CORRELATION_ID,
+                oboAssertion: "user_assertion_hash",
+                skipCache: false,
+            };
+
+            await client.acquireToken(oboRequest);
+
+            const passedFilter = getAccessTokensByFilterSpy.mock.calls[0][0];
+            expect(passedFilter.environment).toBe(
+                config.authOptions.authority.canonicalAuthorityUrlComponents
+                    .HostNameAndPort
+            );
+            expect(passedFilter.realm).toBeUndefined();
+        });
     });
 });
